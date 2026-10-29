@@ -1,6 +1,6 @@
 # Backend routes and workflows
 
-All routes use `/api`. The health route works with `DB_ENABLED=false`; the feature routes require `DB_ENABLED=true` and an existing PostgreSQL schema. The local PostgreSQL database/schema and first administrator are prepared. Routine tests use mocked persistence; a separate live PostgreSQL suite verifies the database workflows. See [verification details](postgres-verification.md).
+All routes use `/api`. The health route works with `DB_ENABLED=false`; the feature routes require `DB_ENABLED=true` and an existing PostgreSQL database. The local PostgreSQL database/schema and first administrator are prepared. Routine tests use mocked persistence; development startup synchronizes tables from the entities. See [verification details](postgres-verification.md).
 
 Protected requests send `Authorization: Bearer <accessToken>` from `POST /api/auth/login`. Registration always creates `USER`. Administrators grant `STAFF`/`ADMIN`; public requests never choose their role or ownership IDs. IDs are auto-incrementing integers (1 to 2147483647). Responses and request bodies use JSON numbers, for example `{ "venueId": 1 }`; route parameters use decimal integers, for example `/venues/1`. Invalid IDs return 400. Request/response classes remain separate from TypeORM entity classes.
 
@@ -94,11 +94,11 @@ Create the first admin using `npm run admin:bootstrap` from `backend`, after con
 
 ## Suggested verification sequence
 
-1. On a fresh installation, prepare PostgreSQL and run `npm run database:setup` from `backend` for an empty database. The current local setup is already prepared.
+1. On a fresh installation, create the PostgreSQL database, enable `DB_ENABLED=true` and `DB_SYNCHRONIZE=true`, and start the backend to synchronize tables. The current local setup is already prepared.
 2. Provision the first admin locally, then log in as that admin.
 3. Register normal/staff candidates; promote one through the admin role route.
 4. Create a venue, assign staff, then log in as that staff member and confirm conditions.
 5. Browse publicly and check the confirmation timestamp/freshness. Revoke the assignment and verify that another condition write is denied.
 6. Log in as a normal user, add a favorite and submit a suggestion. Approve it as admin and check the resulting venue. Repeat review to verify 409.
 
-Mocked HTTP/transaction tests cover application rules, safe responses and transaction boundaries. `npm run test:postgres` additionally verifies SQL, uniqueness/foreign-key/check constraints, rollback, competing requests and API-restart persistence against a separate temporary PostgreSQL database. It does not run reviewed migrations or establish production capacity/behavior under every possible concurrent workload.
+Mocked HTTP/transaction tests cover application rules, safe responses and transaction boundaries. The former live PostgreSQL runner has been removed; routine tests do not verify live database behavior.

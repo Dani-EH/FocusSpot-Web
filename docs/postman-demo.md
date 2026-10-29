@@ -4,7 +4,7 @@ Import `docs/FocusSpot-Demo.postman_collection.json` into Postman. This is a sel
 
 ## Before presenting
 
-**Rehearsal finding (October 25, 2026):** the API on port 3000 returned UUID venue IDs while the current checkout uses integer IDs. Browsing succeeded, but details returned 400. The full demo is not live-verified until this setup mismatch is resolved. Request 02 includes a numeric-ID check to catch it early. The repository includes `npm --prefix backend run database:migrate-ids` for the existing database: stop the backend first, use a compatible `pg_dump` (or set `PG_DUMP_PATH`), and run it before restarting the current backend. Its script requires a successful backup before converting legacy IDs and records the mapping in ignored `.local-backups`. The preparation task did not run this database conversion.
+The API uses integer venue IDs. Request 02 includes a numeric-ID check. The former UUID migration scripts have been removed.
 
 1. Start PostgreSQL and the database-enabled backend: `npm run dev:backend` from the project root. The frontend is optional for Postman.
 2. The collection's `baseUrl` is `http://localhost:3000/api`. Keep the `/api` prefix.

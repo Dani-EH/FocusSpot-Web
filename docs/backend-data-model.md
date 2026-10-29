@@ -1,6 +1,6 @@
 # Backend entities and DTOs
 
-The backend uses NestJS, TypeORM and PostgreSQL. Entity classes are in `backend/src/entities`; DTOs are in `backend/src/dtos`. The data model and core services/controllers/modules are implemented for users/auth/password changes, venue browsing/management, favorites, suggestions/reviews, staff assignments/condition updates and admin role grants. The local PostgreSQL schema and first administrator are prepared. Routine tests use mocks and a separate live integration suite exercises PostgreSQL. Reviewed migrations remain pending. See [the reference comparison](backend-reference-alignment.md), [API guide](backend-api.md) and [database verification](postgres-verification.md).
+The backend uses NestJS, TypeORM and PostgreSQL. Entity classes are in `backend/src/entities`; DTOs are in `backend/src/dtos`. The data model and core services/controllers/modules are implemented for users/auth/password changes, venue browsing/management, favorites, suggestions/reviews, staff assignments/condition updates and admin role grants. The local PostgreSQL schema and first administrator are prepared. Routine tests use mocks. Development startup synchronizes tables from the entities. See [the reference comparison](backend-reference-alignment.md), [API guide](backend-api.md) and [database verification](postgres-verification.md).
 
 ## Entities
 
@@ -134,7 +134,7 @@ Password hashing uses Node's asynchronous `crypto.scrypt`, with a random 16-byte
 
 Tokens expire after 15 minutes. Password changes are implemented and rate limited; they do not revoke existing tokens before expiration. No refresh, logout/revocation, forgotten-password reset or email-verification flow exists yet. JWT configuration requires a private secret of at least 32 bytes when the database API is enabled. The [README](../README.md#user-api) lists the account routes and original [Postman collection](FocusSpot-Users.postman_collection.json); the [complete API guide](backend-api.md) includes the new routes.
 
-Routine tests compile the real module with overridden repository providers and run actual controllers, validation, services, JWT guards, cryptography and rate limiting. The separate `test:postgres` command uses real database writes/constraints and restarts the API to verify persistence. Neither suite runs reviewed migrations.
+Routine tests compile the real module with overridden repository providers and run actual controllers, validation, services, JWT guards, cryptography and rate limiting. The former PostgreSQL integration runner and migration tests have been removed.
 
 ## Venue service and controllers
 
@@ -164,6 +164,6 @@ All feature modules load through `AppModule` when `DB_ENABLED=true`. Request DTO
 
 Suggestion review/edit/withdrawal locks the suggestion row. Approval saves its new venue and review together. Staff confirmation/revocation locks the venue row, and condition writes check the current staff role and assignment inside the transaction. Staff demotion deletes assignments together with the role change, preventing old assignments from returning on re-promotion. Bootstrap uses the same role-change advisory lock and is only exposed through the local `admin:bootstrap` command.
 
-Application tests use mock repositories and a rollback simulator. Live PostgreSQL tests additionally cover SQL filtering, concurrent reviews, assignment revocation, role changes, uniqueness, foreign-key/check constraints, rollback and persistence. The one-time development setup initializes only an empty database; normal application startup keeps synchronization disabled. Reviewed migrations and feature frontend screens remain pending.
+Application tests use mock repositories and a rollback simulator. Development startup synchronizes entity tables in an existing database; synchronization is disabled in production.
 
 This is a standalone website. No connection to the mobile app or sharing of its accounts or data is planned.

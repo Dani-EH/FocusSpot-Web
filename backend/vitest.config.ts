@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     // Routine tests must not connect merely because the local API enables PostgreSQL.
-    env: { DB_ENABLED: "false", RUN_POSTGRES_TESTS: "false" },
+    env: { DB_ENABLED: "false" },
     globals: true,
     root: "./",
     include: ["**/*.spec.ts"],

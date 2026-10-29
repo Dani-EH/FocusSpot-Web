@@ -31,7 +31,7 @@ const environment = ConfigModule.forRoot({ isGlobal: true });
               autoLoadEntities: true,
               synchronize:
                 config.get("NODE_ENV") !== "production" &&
-                config.get("DB_SYNCHRONIZE") === "true",
+                config.get("DB_SYNCHRONIZE", "true") === "true",
             }),
           }),
           UsersModule,

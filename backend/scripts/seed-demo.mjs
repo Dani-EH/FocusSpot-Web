@@ -1,8 +1,17 @@
 import pg from "pg";
-import { databaseConfig } from "./database-config.mjs";
+import { readFileSync } from "node:fs";
+import { parse } from "dotenv";
 import { lebanonVenues } from "./lebanon-venues.mjs";
 
-const client = new pg.Client(databaseConfig());
+const local = parse(readFileSync(new URL("../.env", import.meta.url)));
+const client = new pg.Client({
+  host: local.DB_HOST || "localhost",
+  port: Number(local.DB_PORT || 5432),
+  user: local.DB_USERNAME || "postgres",
+  password: local.DB_PASSWORD,
+  database: local.DB_NAME || "focusspot",
+  connectionTimeoutMillis: 5000,
+});
 try {
   await client.connect();
   await client.query("BEGIN");
