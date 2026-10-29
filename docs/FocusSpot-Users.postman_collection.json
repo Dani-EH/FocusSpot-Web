@@ -1,0 +1,76 @@
+{
+  "info": {
+    "name": "FocusSpot - Users and Login",
+    "description": "Requires the NestJS backend with DB_ENABLED=true, PostgreSQL tables and a private JWT_SECRET. Database setup is a separate step. Demo credentials are synthetic; use a different demo email if needed. Run Login before the protected profile requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "email", "value": "student@example.com" },
+    { "key": "password", "value": "my study password" },
+    { "key": "accessToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Register a user (201; 409 if already registered)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/users",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Student\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Created or existing demo account', () => pm.expect([201, 409]).to.include(pm.response.code));",
+        "if (pm.response.code === 201) { pm.test('Ordinary user without password hash', () => { const user = pm.response.json(); pm.expect(user.role).to.eql('USER'); pm.expect(user).not.to.have.property('passwordHash'); }); }"
+      ] } }]
+    },
+    {
+      "name": "2. Login and save the access token",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Login succeeded', () => pm.response.to.have.status(200));",
+        "if (pm.response.code === 200) { const result = pm.response.json(); pm.collectionVariables.set('accessToken', result.accessToken); pm.test('Password hash is absent', () => pm.expect(result.user).not.to.have.property('passwordHash')); } else { pm.collectionVariables.unset('accessToken'); }"
+      ] } }]
+    },
+    {
+      "name": "3. Read my profile",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/users/me",
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Profile loaded', () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "4. Update my profile",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/users/me",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }] },
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Updated Student\",\n  \"phone\": null\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Profile updated', () => pm.response.to.have.status(200));"] } }]
+    },
+    {
+      "name": "5. Profile without a token is rejected",
+      "request": { "method": "GET", "url": "{{baseUrl}}/users/me", "auth": { "type": "noauth" } },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Authentication required', () => pm.response.to.have.status(401));"] } }]
+    },
+    {
+      "name": "6. Public registration cannot select ADMIN",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/users",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Student\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"role\": \"ADMIN\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Role field rejected', () => pm.response.to.have.status(400));"] } }]
+    }
+  ]
+}

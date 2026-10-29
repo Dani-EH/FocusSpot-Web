@@ -1,21 +1,15 @@
-import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module.js';
+import "reflect-metadata";
+import { ConfigService } from "@nestjs/config";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module.js";
+import { configureApp } from "./app.setup.ts";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
-  app.setGlobalPrefix('api');
-  app.enableCors({ origin: config.get('FRONTEND_ORIGIN', 'http://localhost:5173') });
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-  }));
+  configureApp(app);
   app.enableShutdownHooks();
-  await app.listen(Number(config.get('PORT', '3000')));
+  await app.listen(Number(config.get("PORT", "3000")));
 }
 
 bootstrap().catch((error: unknown) => {
