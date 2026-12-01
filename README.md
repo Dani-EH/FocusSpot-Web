@@ -158,7 +158,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Copy the generated value into `JWT_SECRET=...`; do not commit it. Tokens expire after 15 minutes and use HS256 with a fixed issuer/audience. Login again after expiration. Refresh tokens, logout/revocation, password reset and email verification are not implemented. Password changes require the original password and do not revoke already-issued access tokens, which retain their remaining lifetime. Registration/login/password-change limits are held in memory for one backend process; shared deployment limits require a shared store. Proxy trust is not enabled.
 
-Import [the Postman collection](docs/FocusSpot-Users.postman_collection.json). It contains synthetic demo credentials and no saved token. Run registration, then login (which saves the token), then the profile requests. For admin requests use the local administrator login. Repeated attempts can return 429; wait one minute before retrying. Routine API tests use mocked repositories.
+Import [the Postman collection](docs/FocusSpot-Users.postman_collection.json). It contains synthetic demo credentials and no saved token. Run registration, then login (which saves the token), then the profile requests. For admin requests use the local administrator login. Repeated attempts can return 429; wait one minute before retrying. Automated test files have been removed.
 
 For a focused presentation, import [the demo collection](docs/FocusSpot-Demo.postman_collection.json) and follow [the short Postman demo guide](docs/postman-demo.md). It covers guest browsing, login, favorites and suggestion approval, with optional staff and security demonstrations. Tokens and response IDs are saved automatically; real admin credentials are supplied privately in Postman.
 
@@ -196,10 +196,10 @@ npm run lint
 npm test
 ```
 
-`backend/test/` and `frontend/test/` are local-only and ignored by Git. `npm test` runs the tests when those files are present. A fresh checkout has no local tests to run.
+The test folders and Vitest configuration have been removed. `npm test` currently discovers no tests; a successful exit does not verify application behavior.
 
 Frontend acceptance checks on October 24, 2026 used Chrome/Playwright with the real Nest API and a newly generated temporary PostgreSQL database. They exercised registration/session restore, profile and password changes, owner suggestion workflows, admin venue/role/assignment/review workflows, staff confirmations, favorites persistence, access denial and last-admin protection. The temporary database was removed afterward. Additional isolated browser scenarios covered rate limits, session expiry, failed session restoration/retry, changed permissions, API 401 handling, password confirmation and favorites beyond 100 records. Desktop, 768px tablet and 390/320px mobile widths were checked. These are development checks, not production deployment or multi-browser verification.
 
-The former PostgreSQL integration runner and UUID migration tooling have been removed. Routine tests use mocks and do not verify live database synchronization.
+The former PostgreSQL integration runner and UUID migration tooling have been removed. Automated tests are no longer included.
 
 For a production frontend, set `VITE_API_URL` to the API origin before building, or configure your web server to proxy `/api`; Vite's development proxy does not apply to built assets. Set `FRONTEND_ORIGIN` on the backend to the deployed frontend origin.
