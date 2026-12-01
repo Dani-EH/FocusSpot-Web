@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from "@nestjs/typeorm";
 import { QueryFailedError } from "typeorm";
 import type { Repository } from "typeorm";
-import { isId } from "../common/persistence.ts";
+import { handleDuplicate, isId } from "../common/persistence.ts";
 import type { CreateUserDto } from "../dtos/users/create-user.dto.ts";
 import type { UpdateUserDto } from "../dtos/users/update-user.dto.ts";
 import type { ChangePasswordDto } from "../dtos/users/change-password.dto.ts";
@@ -72,6 +72,32 @@ export class UsersService {
       .getOne();
   }
 
+  async findOrCreateGoogleAccount(identity: { subject: string; email: string | null; name: string }): Promise<User> {
+    const { subject, email, name } = identity;
+    const existing = await this.users.findOneBy({ googleSubject: subject });
+    if (existing) return existing;
+    if (!email)
+      throw new UnauthorizedException("Use Gmail or Google Workspace, or create an account with a password");
+
+    const user = this.users.create({
+      googleSubject: subject,
+      name,
+      email,
+      phone: null,
+      passwordHash: null,
+      role: UserRole.USER,
+    });
+    try {
+      return await this.users.save(user);
+    } catch (error) {
+      if (!(error instanceof QueryFailedError) || (error.driverError as { code?: string }).code !== "23505")
+        throw error;
+      const concurrent = await this.users.findOneBy({ googleSubject: subject });
+      if (concurrent) return concurrent;
+      handleDuplicate(error, "This email already has a FocusSpot account. Sign in with your existing method.");
+    }
+  }
+
   async changePassword(userId: number, dto: ChangePasswordDto): Promise<void> {
     this.requireUserId(userId);
     const user = await this.users
@@ -80,11 +106,14 @@ export class UsersService {
       .where("account.id = :id", { id: userId })
       .getOne();
     if (!user) throw new NotFoundException("User not found");
-    if (!(await this.passwords.verify(dto.currentPassword, user.passwordHash)))
+    const currentHash = user.passwordHash;
+    if (!currentHash && user.googleSubject)
+      throw new BadRequestException("This account signs in with Google");
+    if (!currentHash || !(await this.passwords.verify(dto.currentPassword, currentHash)))
       throw new UnauthorizedException("Current password is incorrect");
     const passwordHash = await this.passwords.hash(dto.newPassword);
     const result = await this.users.update(
-      { id: userId, passwordHash: user.passwordHash },
+      { id: userId, passwordHash: currentHash },
       { passwordHash },
     );
     if (result.affected === 0)

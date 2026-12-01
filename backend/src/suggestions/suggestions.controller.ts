@@ -24,11 +24,22 @@ import { ReviewVenueSuggestionDto } from "../dtos/suggestions/review-venue-sugge
 import { ListVenueSuggestionsDto } from "../dtos/suggestions/list-venue-suggestions.dto.ts";
 import { SuggestionsService } from "./suggestions.service.ts";
 
+import { ApiTags } from "@nestjs/swagger";
+import { ApiEndpoint } from "../openapi/api-endpoint.ts";
+import { VenueSuggestionResponseDto } from "../dtos/suggestions/venue-suggestion-response.dto.ts";
+
+@ApiTags("Suggestions")
 @Controller("suggestions")
 @UseGuards(JwtAuthGuard)
 export class SuggestionsController {
   constructor(private readonly suggestions: SuggestionsService) {}
   @Get()
+  @ApiEndpoint({
+    summary: "List your suggestions",
+    access: "Signed in",
+    pageOf: VenueSuggestionResponseDto,
+    errors: { 400: "Invalid status filter or pagination." },
+  })
   @Header("Cache-Control", "no-store")
   findMine(
     @Req() request: AuthenticatedRequest,
@@ -37,6 +48,12 @@ export class SuggestionsController {
     return this.suggestions.findAll(query, request.user.id);
   }
   @Get("manage")
+  @ApiEndpoint({
+    summary: "List all suggestions for review",
+    access: "Admin",
+    pageOf: VenueSuggestionResponseDto,
+    errors: { 400: "Invalid status filter or pagination." },
+  })
   @Header("Cache-Control", "no-store")
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -44,6 +61,13 @@ export class SuggestionsController {
     return this.suggestions.findAll(query);
   }
   @Get("manage/:id")
+  @ApiEndpoint({
+    summary: "Read a suggestion for review",
+    access: "Admin",
+    type: VenueSuggestionResponseDto,
+    id: "id",
+    errors: { 404: "Suggestion not found." },
+  })
   @Header("Cache-Control", "no-store")
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
@@ -51,6 +75,13 @@ export class SuggestionsController {
     return this.suggestions.findOne(id);
   }
   @Get(":id")
+  @ApiEndpoint({
+    summary: "Read your suggestion",
+    access: "Owner",
+    type: VenueSuggestionResponseDto,
+    id: "id",
+    errors: { 404: "Suggestion not found for this account." },
+  })
   @Header("Cache-Control", "no-store")
   findOne(
     @Req() request: AuthenticatedRequest,
@@ -59,6 +90,13 @@ export class SuggestionsController {
     return this.suggestions.findOne(id, request.user.id);
   }
   @Post()
+  @ApiEndpoint({
+    summary: "Submit a venue suggestion",
+    access: "Signed in",
+    status: 201,
+    type: VenueSuggestionResponseDto,
+    errors: { 400: "Invalid suggestion fields." },
+  })
   @Header("Cache-Control", "no-store")
   create(
     @Req() request: AuthenticatedRequest,
@@ -67,6 +105,17 @@ export class SuggestionsController {
     return this.suggestions.create(request.user.id, dto);
   }
   @Patch(":id")
+  @ApiEndpoint({
+    summary: "Edit your pending suggestion",
+    access: "Owner",
+    type: VenueSuggestionResponseDto,
+    id: "id",
+    errors: {
+      400: "Invalid suggestion ID or fields.",
+      404: "Suggestion not found for this account.",
+      409: "Reviewed suggestions cannot be edited.",
+    },
+  })
   @Header("Cache-Control", "no-store")
   update(
     @Req() request: AuthenticatedRequest,
@@ -76,6 +125,16 @@ export class SuggestionsController {
     return this.suggestions.update(request.user.id, id, dto);
   }
   @Delete(":id")
+  @ApiEndpoint({
+    summary: "Withdraw your pending suggestion",
+    access: "Owner",
+    status: 204,
+    id: "id",
+    errors: {
+      404: "Suggestion not found for this account.",
+      409: "Reviewed suggestions cannot be withdrawn.",
+    },
+  })
   @HttpCode(204)
   remove(
     @Req() request: AuthenticatedRequest,
@@ -84,6 +143,17 @@ export class SuggestionsController {
     return this.suggestions.remove(request.user.id, id);
   }
   @Patch(":id/review")
+  @ApiEndpoint({
+    summary: "Approve or reject a pending suggestion",
+    access: "Admin",
+    type: VenueSuggestionResponseDto,
+    id: "id",
+    errors: {
+      400: "Invalid suggestion ID or review fields.",
+      404: "Suggestion not found.",
+      409: "Suggestion has already been reviewed.",
+    },
+  })
   @Header("Cache-Control", "no-store")
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)

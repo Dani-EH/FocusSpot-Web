@@ -5,7 +5,7 @@ import Button from '@mui/material/Button'
 import { EmptyState, ResourceState } from './components/Workspace.tsx'
 import AuthProvider from './features/auth/AuthProvider.tsx'
 import { useAuth } from './features/auth/AuthContext.ts'
-import FavoritesProvider from './features/favorites/FavoritesProvider.tsx'
+import FavoritesSync from './features/favorites/FavoritesSync.tsx'
 import { useRoute } from './lib/hooks.ts'
 import type { Role } from './lib/models.ts'
 import ExplorePage from './features/venues/ExplorePage.tsx'
@@ -44,7 +44,8 @@ function AppShell() {
     case '/admin/assignments': content = <RequireAccess role="ADMIN"><AssignmentsPage /></RequireAccess>; break
     default: content = <div className="workspace"><EmptyState title="This page isn’t here." action={<Button href="#/explore" variant="contained">Explore places</Button>}>Use the navigation to find your way back.</EmptyState></div>
   }
-  return <FavoritesProvider key={user?.id || 'guest'}>
+  return <>
+    <FavoritesSync />
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
     <header className="site-header app-header"><div className="page-width header-content">
       <a className="wordmark" href="#/explore" aria-label="FocusSpot home"><img className="brand-logo" src="/logo.png" width={592} height={570} alt="" />FocusSpot</a>
@@ -61,7 +62,7 @@ function AppShell() {
     {auth.error && user ? <div className="page-width global-notice"><Alert severity="warning" action={<Button onClick={() => { void auth.refresh() }}>Retry</Button>}>{auth.error}</Alert></div> : null}
     <main id="main-content" tabIndex={-1} className="app-main"><Suspense fallback={<div className="page-width"><ResourceState loading retry={() => {}} /></div>}><div key={`${user?.id || 'guest'}:${user?.role || ''}:${route}`}>{content}</div></Suspense></main>
     <footer className="site-footer page-width"><span>FocusSpot</span><span>A little less noise. A lot more focus.</span></footer>
-  </FavoritesProvider>
+  </>
 }
 
 function NavLink({ route, path, children, active = route === path }: { route: string; path: string; children: ReactNode; active?: boolean }) {

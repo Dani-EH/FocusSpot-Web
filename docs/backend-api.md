@@ -1,5 +1,7 @@
 # Backend routes and workflows
 
+Use [Swagger UI](http://localhost:3000/api/docs) to inspect and run REST requests or download the [OpenAPI JSON](http://localhost:3000/api/docs/openapi.json). Open [GraphiQL](http://localhost:3000/api/graphql) for GraphQL. Both interfaces are available locally outside production, and feature routes require an enabled database.
+
 All routes use `/api`. The health route works with `DB_ENABLED=false`; the feature routes require `DB_ENABLED=true` and an existing PostgreSQL database. The local PostgreSQL database/schema and first administrator are prepared. Routine tests use mocked persistence; development startup synchronizes tables from the entities. See [verification details](postgres-verification.md).
 
 Protected requests send `Authorization: Bearer <accessToken>` from `POST /api/auth/login`. Registration always creates `USER`. Administrators grant `STAFF`/`ADMIN`; public requests never choose their role or ownership IDs. IDs are auto-incrementing integers (1 to 2147483647). Responses and request bodies use JSON numbers, for example `{ "venueId": 1 }`; route parameters use decimal integers, for example `/venues/1`. Invalid IDs return 400. Request/response classes remain separate from TypeORM entity classes.
@@ -12,13 +14,40 @@ Lists return `{ items, total, page, limit }`; defaults are page 1 and limit 20, 
 | --- | --- | --- |
 | `POST /users` | Public | Register name/email/password and optional international-format phone. |
 | `POST /auth/login` | Public | Return a 15-minute access token and safe user details. |
+| `POST /auth/google` | Public | Send `{ "credential": "<Google ID token>" }`. Returns the same session as password login. An invalid credential returns 401, an email already in use returns 409, and missing Google configuration returns 503. |
 | `GET /users/me` | Signed in | Read the current account. |
 | `PATCH /users/me` | Signed in | Update own name/email/phone; `phone: null` clears it. |
 | `PATCH /users/me/password` | Signed in | Send `currentPassword` and `newPassword`; returns 204. |
 
+Google sign-in allows five requests per minute per IP. Account responses include `signInMethod` (`password` or `google`). Google accounts can edit their name and phone in FocusSpot and use Google for password management. Their Google account ID stays private.
+
 Registration, login and password changes each allow five requests per minute per IP per backend process. Wrong current passwords return 401; simultaneous password changes use the previous hash in the update condition and return 409 on a conflict. Passwords/hashes never appear in API responses. Already-issued tokens remain valid until expiration after a password change. Refresh/logout/revocation, forgotten-password reset and email verification remain outside this implementation.
 
 ## Venues and conditions
+
+The browse screen uses the public GraphQL queries `venues(filters)`, `venue(id)` and `busyTimes(venueId)` at `POST /api/graphql`. They share the same Nest service as the REST routes below. Existing REST clients can continue using those routes. Open the local GraphiQL interface at `http://localhost:3000/api/graphql` with the database API enabled.
+
+```graphql
+query Explore {
+  venues(filters: { city: "Beirut", limit: 9 }) {
+    total
+    items { id name city }
+  }
+}
+
+query Place($id: Int!) {
+  venue(id: $id) {
+    name
+    conditions { noiseLevel crowdingLevel confirmedAt }
+  }
+  busyTimes(venueId: $id) {
+    isDemo
+    slots { weekday hour sampleCount crowdedPercent }
+  }
+}
+```
+
+For `Place`, pass an active venue ID in the variables, for example `{"id": 1}`. A missing or hidden venue returns `extensions.code: NOT_FOUND`. Pass an operation name when a request document contains both of these queries.
 
 | Method/route | Access | Purpose |
 | --- | --- | --- |
@@ -42,9 +71,36 @@ Condition request:
 }
 ```
 
-All three enum values are required; omitted/null notes clear previous notes. The server supplies `confirmedById` and `confirmedAt` together. Only a current `STAFF` account assigned to that active venue can confirm it; admins do not automatically act as staff. Unassigned staff return 403, hidden/missing venues 404. Conditions are current for less than one hour, stale at one hour, and unverified without a valid confirmation time. Ordinary venue edits and assignment/role changes preserve previous confirmation values and timestamps. There is no confirmation history entity.
+All three enum values are required. Omitted or null notes clear previous notes. Only a current `STAFF` account assigned to the active venue can confirm its conditions. Unassigned staff return 403 and hidden or missing venues return 404. The server records the staff ID and timestamp, updates the venue’s latest report, and saves a history observation in the same transaction. An optional integer `noiseSampleDbfs` from −100 to 0 is stored on the observation. Ordinary venue edits and assignment or role changes preserve previous confirmations.
+
+### Typical busy times
+
+`GET /api/venues/:id/busy-times` is public for active venues. It returns `venueId`, `timeZone`, `lookbackDays`, `minimumSamples`, `isDemo` and `slots`. Each slot contains an ISO weekday (Monday = 1), local hour (0–23), `sampleCount`, `crowdedCount` and `crowdedPercent`. The estimate is the rounded percentage of dated hourly reports marked `HIGH` in the last 56 days in Beirut time. It counts only the latest report per local date and hour and returns a null percentage below three samples. Hours with zero observations are omitted. Hidden or missing venues return 404.
+
+When a venue has real reports in the window, the endpoint uses those exclusively. If it has only simulated reports, the endpoint returns their aggregates with `isDemo: true`. The endpoint returns aggregated counts without staff details or report notes.
 
 ## Favorites
+
+Signed-in browser requests use GraphQL at `POST /api/graphql` with the same bearer token as REST. The server reads the account from the token and never accepts a user ID for these operations.
+
+```graphql
+query SavedPlaces {
+  favorites(pagination: { page: 1, limit: 9 }) {
+    total
+    items { id venue { id name } }
+  }
+}
+
+mutation SavePlace($id: Int!) {
+  addFavorite(venueId: $id) { id }
+}
+
+mutation UnsavePlace($id: Int!) {
+  removeFavorite(venueId: $id)
+}
+```
+
+Removing a missing favorite succeeds. A duplicate save returns `CONFLICT`.
 
 | Method/route | Access | Purpose |
 | --- | --- | --- |
@@ -55,6 +111,42 @@ All three enum values are required; omitted/null notes clear previous notes. The
 The account comes from authentication. Hidden/missing venues cannot be added. Favorites for hidden venues are omitted from lists but can still be removed; hiding does not destroy them. Responses explicitly map venue details and conditions, excluding user/staff relations.
 
 ## Venue suggestions
+
+The personal suggestion screens use `mySuggestions(filters)`, `mySuggestion(id)`, `submitSuggestion(input)`, `updateMySuggestion(id, input)`, and `withdrawMySuggestion(id)`. Owner operations on another person's suggestion return `NOT_FOUND`. Editing or withdrawing a reviewed suggestion returns `CONFLICT`. Admin review uses REST.
+
+```graphql
+query MyPendingSuggestions {
+  mySuggestions(filters: { status: PENDING }) {
+    total
+    items { id name status createdAt }
+  }
+}
+
+mutation SuggestPlace {
+  submitSuggestion(input: { name: "Study Room", address: "Main Street", city: "Beirut" }) {
+    id
+    status
+  }
+}
+
+mutation UpdateSuggestion($id: Int!) {
+  updateMySuggestion(id: $id, input: { name: "Beirut Study Room" }) {
+    id
+    name
+    status
+  }
+}
+
+mutation WithdrawSuggestion($id: Int!) {
+  withdrawMySuggestion(id: $id)
+}
+```
+
+For `UpdateSuggestion`, use the ID of your own pending suggestion. Omitted fields keep their current values. Explicit `null` clears `description` or `imageUrl`.
+
+Withdrawal returns `true` after deleting the caller’s pending suggestion. An unknown or already withdrawn ID returns `NOT_FOUND`.
+
+The frontend uses **11 GraphQL operations** across venue browsing (3), favorites (3), and personal suggestions (5). With all 32 REST operations counted separately, including health and compatibility routes, GraphQL supplies **11 of 43 operations (25.6%)**.
 
 | Method/route | Access | Purpose |
 | --- | --- | --- |

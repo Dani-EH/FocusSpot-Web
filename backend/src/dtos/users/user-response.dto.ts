@@ -8,6 +8,7 @@ export class UserResponseDto {
   email!: string;
   phone!: string | null;
   role!: UserRole;
+  signInMethod!: "password" | "google";
   createdAt!: Date;
   updatedAt!: Date;
 
@@ -18,6 +19,7 @@ export class UserResponseDto {
       email: user.email,
       phone: user.phone,
       role: user.role,
+      signInMethod: user.googleSubject ? "google" : "password",
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     });

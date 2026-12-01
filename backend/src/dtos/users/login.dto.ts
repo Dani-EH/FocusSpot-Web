@@ -1,4 +1,5 @@
 import { IsEmail, IsString, Length, MaxLength } from "class-validator";
+import { ApiProperty } from "@nestjs/swagger";
 import { NormalizeEmail } from "../common/transforms.js";
 
 export class LoginDto {
@@ -9,5 +10,6 @@ export class LoginDto {
 
   @IsString()
   @Length(1, 128)
+  @ApiProperty({ format: "password", writeOnly: true })
   password!: string;
 }

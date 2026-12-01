@@ -5,6 +5,8 @@ import {
 } from "@nestjs/common";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { GqlExecutionContext } from "@nestjs/graphql";
+import type { GqlContextType } from "@nestjs/graphql";
 import { isId } from "../common/persistence.ts";
 import { UsersService } from "../users/users.service.ts";
 import type { AuthenticatedRequest } from "./authenticated-request.ts";
@@ -17,7 +19,9 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const request = context.getType<GqlContextType>() === "graphql"
+      ? GqlExecutionContext.create(context).getContext<{ req: AuthenticatedRequest }>().req
+      : context.switchToHttp().getRequest<AuthenticatedRequest>();
     const match = request.headers.authorization?.match(
       /^Bearer ([A-Za-z0-9_.-]+)$/i,
     );

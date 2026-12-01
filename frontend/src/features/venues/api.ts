@@ -1,11 +1,19 @@
-import axios from 'axios'
-import { api, errorMessage } from '../../lib/http.ts'
+import { errorMessage } from '../../lib/http.ts'
+import { GraphQLRequestError, queryGraphQL } from '../../lib/graphql.ts'
 import type { VenueFilters, VenueList, Venue } from './types.ts'
 
+export const venueFields = `
+  id name type description address city hasWifi hasPowerOutlets imageUrl
+  conditions { noiseLevel crowdingLevel availability notes confirmedAt freshness }
+`
+
 export async function listVenues(filters: VenueFilters, signal: AbortSignal) {
-  const { data } = await api.get<VenueList>('/venues', {
-    signal,
-    params: {
+  const data = await queryGraphQL<{ venues: VenueList }>(`
+    query ExploreVenues($filters: VenueFilters!) {
+      venues(filters: $filters) { total page limit items { ${venueFields} } }
+    }
+  `, {
+    filters: {
       search: filters.search || undefined,
       city: filters.city || undefined,
       type: filters.type || undefined,
@@ -17,17 +25,19 @@ export async function listVenues(filters: VenueFilters, signal: AbortSignal) {
       page: filters.page,
       limit: 9,
     },
-  })
-  return data
+  }, signal)
+  return data.venues
 }
 
 export async function getVenue(id: number, signal: AbortSignal) {
-  const { data } = await api.get<Venue>(`/venues/${encodeURIComponent(id)}`, { signal })
-  return data
+  const data = await queryGraphQL<{ venue: Venue }>(`
+    query VenueDetails($id: Int!) { venue(id: $id) { ${venueFields} } }
+  `, { id }, signal)
+  return data.venue
 }
 
 export function venueError(error: unknown): string {
-  if (axios.isAxiosError(error) && error.response?.status === 404) {
+  if (error instanceof GraphQLRequestError && error.code === 'NOT_FOUND') {
     return 'This place is no longer available. Close these details and refresh the list.'
   }
   return errorMessage(error)

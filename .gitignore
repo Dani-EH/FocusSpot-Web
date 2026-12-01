@@ -9,3 +9,5 @@ coverage/
 .DS_Store
 .local-backups/
 .idea/
+/backend/test/
+/frontend/test/

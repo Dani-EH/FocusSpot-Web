@@ -6,6 +6,7 @@ import {
 import { DataSource } from "typeorm";
 import { Venue } from "../entities/Venue.ts";
 import { StaffAssignment } from "../entities/StaffAssignment.ts";
+import { VenueConditionObservation } from "../entities/VenueConditionObservation.ts";
 import { UserRole } from "../entities/enums.ts";
 import type { UpdateVenueConditionsDto } from "../dtos/conditions/update-venue-conditions.dto.ts";
 import { VenueConditionsResponseDto } from "../dtos/conditions/venue-conditions-response.dto.ts";
@@ -44,6 +45,16 @@ export class ConditionsService {
         confirmedAt: new Date(),
       };
       await repository.update({ id: venueId }, changes);
+      await manager.getRepository(VenueConditionObservation).insert({
+        venueId,
+        staffId,
+        confirmedAt: changes.confirmedAt,
+        noiseLevel: changes.noiseLevel,
+        noiseSampleDbfs: dto.noiseSampleDbfs ?? null,
+        crowdingLevel: changes.crowdingLevel,
+        availability: changes.availability,
+        notes: changes.notes,
+      });
       return VenueConditionsResponseDto.fromVenue(
         Object.assign(venue, changes),
       );

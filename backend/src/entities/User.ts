@@ -6,6 +6,7 @@ import {
   Entity,
   OneToMany,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from "typeorm";
 import type { Relation } from "typeorm";
@@ -19,6 +20,7 @@ export { UserRole } from "./enums.ts";
 
 @Entity("users")
 @Check("CHK_users_normalized_email", '"email" = lower(btrim("email"))')
+@Unique("UQ_users_google_subject", ["googleSubject"])
 export class User {
   @PrimaryGeneratedColumn("increment", { type: "integer" })
   id!: number;
@@ -33,8 +35,12 @@ export class User {
   phone!: string | null;
 
   @Exclude()
-  @Column({ select: false })
-  passwordHash!: string;
+  @Column({ type: "varchar", select: false, nullable: true })
+  passwordHash!: string | null;
+
+  @Exclude()
+  @Column({ type: "varchar", length: 255, nullable: true })
+  googleSubject!: string | null;
 
   @Column({ type: "enum", enum: UserRole, default: UserRole.USER })
   role!: UserRole;

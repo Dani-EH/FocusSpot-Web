@@ -1,6 +1,26 @@
 import axios from 'axios'
 
+export class GraphQLRequestError extends Error {
+  readonly code?: string
+
+  constructor(code?: string) {
+    super('GraphQL request failed')
+    this.code = code
+  }
+}
+
 export function errorMessage(error: unknown): string {
+  if (error instanceof GraphQLRequestError) {
+    switch (error.code) {
+      case 'UNAUTHENTICATED': return 'Please sign in again to continue.'
+      case 'FORBIDDEN': return 'You no longer have access to this action.'
+      case 'NOT_FOUND': return 'This item is no longer available. Refresh the list to continue.'
+      case 'BAD_REQUEST':
+      case 'BAD_USER_INPUT': return 'Some details are invalid. Check your entries and try again.'
+      case 'CONFLICT': return 'This action conflicts with a recent change. Refresh and try again.'
+      default: return 'The service is temporarily unavailable. Please try again.'
+    }
+  }
   if (!axios.isAxiosError(error)) return 'Something went wrong. Please try again.'
   if (!error.response) {
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'FocusSpot took too long to respond. Please try again.'

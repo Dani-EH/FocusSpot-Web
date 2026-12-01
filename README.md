@@ -19,7 +19,7 @@ This website uses its own React frontend, NestJS API and PostgreSQL database. Mo
 
 ## Stack
 
-- Frontend: React 19, TypeScript 6, Vite 8, Material UI 9, Emotion, MUI Data Grid, Bootstrap 5, Axios.
+- Frontend: React 19, TypeScript 6, Vite 8, Material UI 9, Emotion, MUI Data Grid, Bootstrap 5, Axios, Redux Toolkit and React Redux.
 - Backend: NestJS 12, TypeScript 6, Express, TypeORM 0.3, PostgreSQL driver, class-validator and class-transformer.
 - Checks: ESLint, Oxlint and Vitest.
 
@@ -43,7 +43,17 @@ npm run dev:frontend
 
 Open http://localhost:5173 to browse places. The frontend development server proxies `/api` to http://localhost:3000. Browsing requires the database-enabled feature API. If there are no venues, the page shows an empty state; it does not insert sample data. The API also exposes `GET /api/health`; it checks API availability only, not database connectivity.
 
+## Google sign-in setup
+
+1. Create a Google Identity Services OAuth client of type **Web application**. Add `http://localhost` and `http://localhost:5173` as authorized JavaScript origins for local development. Add the website's HTTPS origin for deployment. [Google client setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+2. Set `GOOGLE_CLIENT_ID` in `backend/.env` and the same public value as `VITE_GOOGLE_CLIENT_ID` in `frontend/.env`. Restart both servers. The Google button appears on the sign-in and registration pages when the frontend setting is present.
+3. For existing databases with `DB_SYNCHRONIZE=false`, apply the registered TypeORM migrations before starting the API. With development synchronization enabled, Nest creates the columns and constraint at startup.
+
+A first Google sign-in creates a regular FocusSpot user with a verified Gmail or Google Workspace address. If its email is already used in FocusSpot, sign in through the existing account's method. Returning Google users are identified by Google's account ID. Password sign-in is available independently.
+
 ## Frontend: guest browsing
+
+Redux keeps the applied Explore filters and page selection in memory while navigating. It also shares the current account’s saved venue IDs across the app and clears them when the session ends. PostgreSQL stores the saved places, and GraphQL loads and updates them.
 
 - Search by venue name and exact city, ignoring case through the API. Choose a venue type and optionally require Wi-Fi or power outlets. Filter by noise level (quiet/moderate/loud), crowding level (low/moderate/high) and availability (available/limited/full). All filters combine; changing any filter returns to the first page, and Clear filters resets them all. Each page requests up to nine venues.
 - Condition filters match the latest stored report; check each place’s last update time. Missing values do not match a selected condition. Confirmation timestamps are preserved. The admin venue list supports the same filters.
@@ -57,7 +67,7 @@ Open http://localhost:5173 to browse places. The frontend development server pro
 - **Accounts:** register an ordinary user, sign in, update name/email/phone, change password and sign out. The registration form never asks for a role. Password and phone validation match the API limits; service errors and rate limits are displayed in the form.
 - **Saved places:** save/remove a venue from its details and browse a paginated personal list. Saved-place state is loaded from the API, including accounts with more than one page of favorites.
 - **Suggestions:** submit full venue details, inspect review notes/status, filter by status, and edit or withdraw pending suggestions. Reviewed suggestions are read-only.
-- **Staff workspace:** see current active assignments and explicitly choose noise, crowding and seat availability for a new confirmation. The API supplies the author and timestamp; editing venue details does not renew confirmations.
+- **Staff workspace:** see active assignments and report noise, crowding and seat availability. **Measure noise** takes a four-second microphone sample on HTTPS or localhost and suggests a noise level staff can override. Audio stays in the browser. The optional history value is relative to the device’s input, measured in dBFS. The API supplies the author and timestamp.
 - **Admin places:** search/filter all venues, create/edit details, hide and reactivate venues. Public details remain available only for active venues.
 - **Admin suggestions:** inspect submitted details, enter an optional review note, and approve or reject. Approval creates an unverified venue; the screen explains that reviews are final.
 - **Admin people and assignments:** filter users by role, confirm role changes, assign current staff to visible venues, and revoke assignments. Self-demotion and staff-assignment consequences are explained; API protection of the last admin is surfaced in the dialog.
@@ -71,6 +81,27 @@ Hash-based routes support direct links and browser Back/Forward without addition
 `frontend/src/features` contains the venue, auth, favorites, suggestions, staff and admin screens. Shared API/session/request helpers live in `frontend/src/lib`, and reusable form/dialog/list components in `frontend/src/components`. `App.tsx` composes navigation and route access; workspace screens are loaded on demand. `theme.ts` and `styles.css` define the shared visual styles.
 
 ## PostgreSQL
+
+### Busy-time prediction demo
+
+Open any venue and look for **Typical busy times**. Pick a weekday to see the percentage and count of reports that indicated high crowding. The estimate uses the last eight weeks in Beirut time and counts at most one report per date and hour. A slot needs reports from at least three dates before it shows a percentage.
+
+To add labeled samples to up to three eligible venues on the regular local site, run `npm --prefix backend run seed:busy-times:local`. This writes history only and leaves the venues' latest conditions alone. When a venue receives real history within the eight-week window, the chart uses only that history.
+
+For the presentation, run these in separate PowerShell terminals from the project folder:
+
+```powershell
+npm --prefix backend run demo:busy-times
+```
+
+```powershell
+$env:VITE_API_URL = 'http://localhost:3001'
+npm --prefix frontend run dev -- --port 5177 --strictPort
+```
+
+Open http://localhost:5177, view **Cedar Study Café (Demo)**, and select **Friday**. The chart labels the reports as simulated. The demo command creates the separate `focusspot_busy_times_demo` database and seeds six past weeks for three fictional venues. Re-running it skips existing reports at the same timestamps and adds any missing demo weeks. It uses the database credentials in `backend/.env`, which need permission to create the demo database the first time. Run `npm --prefix backend run seed:busy-times` if you only want to seed.
+
+For normal browsing, use the regular API and frontend commands in a terminal without the demo `VITE_API_URL` override.
 
 ### Real Lebanese venue catalogue
 
@@ -88,11 +119,23 @@ Create the PostgreSQL database first (for example, `CREATE DATABASE focusspot;` 
 
 The current local PostgreSQL 18 instance has a prepared `focusspot` database and one administrator. See [PostgreSQL verification](docs/postgres-verification.md) for the tested workflows and repeatable commands.
 
-The five entities are `User`, `Venue`, `Favorite`, `VenueSuggestion`, and `StaffAssignment`. IDs are auto-incrementing integers (`1, 2, 3, ...`) with a separate sequence per table. API IDs and foreign-key inputs are JSON numbers. Sequences can have gaps after deletions or failed transactions. The latest noise, crowding, availability, notes, confirming staff ID and confirmation timestamp are stored directly on `Venue`; there is no separate confirmation entity or condition history. The API retains its internal one-hour freshness classification; the website presents elapsed time from `confirmedAt` instead of current/stale labels. Ordinary venue edits do not refresh `confirmedAt`.
+The six entities are `User`, `Venue`, `Favorite`, `VenueSuggestion`, `StaffAssignment` and `VenueConditionObservation`. IDs are auto-incrementing integers with a separate sequence per table. API IDs and foreign-key inputs are JSON numbers. Staff confirmations update the latest values on `Venue` and append a historical observation with the same timestamp in one transaction. Ordinary venue edits leave history and `confirmedAt` alone. The website continues to display elapsed time from the latest confirmation.
+
+For an existing FocusSpot database managed with migrations, keep `DB_SYNCHRONIZE=false` and run `npm --prefix backend run migration:run` before starting the updated API. The migrations add the history table and its optional microphone reading. Previous or demo conditions are not backfilled. If development synchronization already created the same schema, verify it before baselining the migration history.
 
 Entities are registered in the database connection through `backend/src/entities/index.ts`. All feature modules use `TypeOrmModule.forFeature([Entity])` for repository injection and load only when `DB_ENABLED=true`. Schema synchronization defaults to enabled for development and is disabled in production. No tables are created while `DB_ENABLED=false`. Never use the example password for production.
 
 See [the backend guide](docs/backend-data-model.md) for fields, relationships and services, [all feature routes and workflows](docs/backend-api.md), and [the reference comparison](docs/backend-reference-alignment.md) for how the core files match `Desktop/ACS/nest/nest-users-exercise`. Feature routes are available when the database API is enabled and the tables exist.
+
+## Interactive API docs
+
+The [method reference](docs/method-reference.md) lists application methods, parameters and return types. See the [backend data model](docs/backend-data-model.md) for schemas, and the [presentation walkthrough](docs/presentation-demo.md) for the live demo.
+
+Open [Swagger UI](http://localhost:3000/api/docs) while the backend is running in development. For example, expand `GET /api/venues`, click **Try it out**, enter any filters, then click **Execute**.
+
+For protected routes, run `POST /api/auth/login` with a local account and copy the response's `accessToken` into **Authorize**. Swagger supplies the `Bearer` prefix. Access depends on the account’s current role and, where applicable, ownership or staff assignment. The token lasts 15 minutes and Swagger clears it when the page reloads.
+
+Download the [OpenAPI JSON](http://localhost:3000/api/docs/openapi.json) for a machine-readable copy. Use [GraphiQL](http://localhost:3000/api/graphql) for the separate GraphQL API. Live database routes require `DB_ENABLED=true`. The interactive docs are available outside production.
 
 ## User API
 
@@ -100,6 +143,7 @@ See [the backend guide](docs/backend-data-model.md) for fields, relationships an
 | --- | --- | --- | --- |
 | POST | `/api/users` | Public; 5 requests/minute per IP | Register an ordinary `USER`; 201, or 409 for duplicate email. |
 | POST | `/api/auth/login` | Public; 5 requests/minute per IP | Return a bearer access token and safe user details; 200, or 401 for invalid credentials. |
+| POST | `/api/auth/google` | Public; 5 requests/minute per IP | Verify a Google ID token and return the same FocusSpot session shape as password login. |
 | GET | `/api/users/me` | Bearer token | Read the current account. |
 | PATCH | `/api/users/me` | Bearer token | Update the current account's name, email or phone. |
 | PATCH | `/api/users/me/password` | Bearer token; 5 requests/minute per IP | Verify current password and replace it; 204. |
@@ -152,7 +196,7 @@ npm run lint
 npm test
 ```
 
-`npm test` runs the backend suite and the frontend's Node-based freshness/session tests. Backend tests exercise HTTP routing, validation, safe responses, condition freshness and entity metadata with mocked repositories/transactions. They cover the core account, venue, favorites, suggestions, staff and admin rules. Their configuration keeps `DB_ENABLED=false` even when the local API uses PostgreSQL. Frontend tests cover the exact expiry boundary, invalid/future timestamps, server freshness, unknown values, confirmation labels, session restoration/clearing and unavailable browser storage.
+`backend/test/` and `frontend/test/` are local-only and ignored by Git. `npm test` runs the tests when those files are present. A fresh checkout has no local tests to run.
 
 Frontend acceptance checks on October 24, 2026 used Chrome/Playwright with the real Nest API and a newly generated temporary PostgreSQL database. They exercised registration/session restore, profile and password changes, owner suggestion workflows, admin venue/role/assignment/review workflows, staff confirmations, favorites persistence, access denial and last-admin protection. The temporary database was removed afterward. Additional isolated browser scenarios covered rate limits, session expiry, failed session restoration/retry, changed permissions, API 401 handling, password confirmation and favorites beyond 100 records. Desktop, 768px tablet and 390/320px mobile widths were checked. These are development checks, not production deployment or multi-browser verification.
 

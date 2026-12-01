@@ -3,17 +3,19 @@ import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Pagination from '@mui/material/Pagination'
 import Skeleton from '@mui/material/Skeleton'
+import { useAppDispatch, useAppSelector } from '../../store/hooks.ts'
 import VenueCard from './VenueCard.tsx'
 import VenueDetails from './VenueDetails.tsx'
 import VenueFilters, { SearchForm } from './VenueFilters.tsx'
 import { useConditionClock, useVenues } from './useVenues.ts'
 import type { Venue, VenueFilters as Filters } from './types.ts'
+import { filtersChanged, filtersCleared, pageChanged } from './exploreSlice.ts'
 
-const initialFilters: Filters = { search: '', city: '', type: '', noiseLevel: '', crowdingLevel: '', availability: '', hasWifi: false, hasPowerOutlets: false, page: 1 }
 const noVenues: Venue[] = []
 
 export default function ExplorePage() {
-  const [filters, setFilters] = useState(initialFilters)
+  const dispatch = useAppDispatch()
+  const filters = useAppSelector(state => state.explore)
   const [searchVersion, setSearchVersion] = useState(0)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const { data, error, loading, retry } = useVenues(filters)
@@ -21,10 +23,10 @@ export default function ExplorePage() {
   const now = useConditionClock(venues)
   const filtered = Boolean(filters.search || filters.city || filters.type || filters.noiseLevel || filters.crowdingLevel || filters.availability || filters.hasWifi || filters.hasPowerOutlets)
   function updateFilters(patch: Partial<Filters>) {
-    setFilters(current => ({ ...current, ...patch, page: 1 }))
+    dispatch(filtersChanged(patch))
   }
   function reset() {
-    setFilters(initialFilters)
+    dispatch(filtersCleared())
     setSearchVersion(value => value + 1)
   }
   return <>
@@ -48,7 +50,7 @@ export default function ExplorePage() {
           {filtered || filters.page > 1 ? <Button variant="outlined" onClick={reset}>{filtered ? 'Clear filters' : 'Back to first page'}</Button> : <Button variant="outlined" onClick={retry}>Refresh places</Button>}
         </div> : null}
         {venues.length > 0 ? <div className="venue-grid">{venues.map(venue => <VenueCard key={venue.id} venue={venue} now={now} onOpen={setSelectedId} />)}</div> : null}
-        {data && data.total > data.limit ? <div className="pagination"><Pagination count={Math.ceil(data.total / data.limit)} page={filters.page} onChange={(_event, page) => setFilters(current => ({ ...current, page }))} color="primary" shape="rounded" variant="outlined" /></div> : null}
+        {data && data.total > data.limit ? <div className="pagination"><Pagination count={Math.ceil(data.total / data.limit)} page={filters.page} onChange={(_event, page) => dispatch(pageChanged(page))} color="primary" shape="rounded" variant="outlined" /></div> : null}
       </section>
     </div>
     <VenueDetails key={selectedId} id={selectedId} onClose={() => setSelectedId(null)} />

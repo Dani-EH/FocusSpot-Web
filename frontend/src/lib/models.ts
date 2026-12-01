@@ -1,7 +1,7 @@
 import type { Venue, VenueType } from '../features/venues/types.ts'
 
 export type Role = 'USER' | 'STAFF' | 'ADMIN'
-export interface User { id: number; name: string; email: string; phone: string | null; role: Role }
+export interface User { id: number; name: string; email: string; phone: string | null; role: Role; signInMethod: 'password' | 'google' }
 export interface Page<T> { items: T[]; total: number; page: number; limit: number }
 export interface Favorite { id: number; venue: Venue; createdAt: string }
 export interface Assignment { id: number; staffId: number; venueId: number; assignedAt: string; venue: Venue }

@@ -8,13 +8,15 @@ All primary keys are auto-incrementing PostgreSQL integers, exposed as JSON numb
 
 | Entity/table | Fields and purpose |
 | --- | --- |
-| `User` / `users` | `id`, `name`, unique normalized `email`, optional `phone`, hidden `passwordHash`, `role` (default `USER`), `createdAt`, `updatedAt`. |
+| `User` / `users` | `id`, `name`, unique normalized `email`, optional `phone`, hidden nullable `passwordHash`, hidden nullable unique `googleSubject`, `role` (default `USER`), `createdAt`, `updatedAt`. |
 | `Venue` / `venues` | `id`, `name`, `type`, optional `description`, `address`, `city`, `hasWifi`, `hasPowerOutlets`, optional `imageUrl`, `isActive`, latest nullable `noiseLevel`, `crowdingLevel`, `availability`, `notes`, `confirmedById`, `confirmedAt`, `createdAt`, `updatedAt`. |
 | `Favorite` / `favorites` | `id`, `userId`, `venueId`, `createdAt`. Each user/venue pair is unique. |
 | `VenueSuggestion` / `venue_suggestions` | Proposed venue details, `submittedById`, `status` (default `PENDING`), `reviewedById`, `reviewedAt`, `reviewNote`, `approvedVenueId`, `createdAt`, `updatedAt`. Suggestions are separate from public venues. |
 | `StaffAssignment` / `staff_assignments` | `id`, `staffId`, `venueId`, `assignedById`, `assignedAt`. Each staff/venue pair is unique. |
 
-A user has many favorites, suggestions, staff assignments and venues whose latest conditions they confirmed (`confirmedVenues`). A venue has many favorites and staff assignments, and one optional `confirmedBy` user. Multiple staff members can be assigned to a venue, and each staff member can manage multiple venues. A reviewed suggestion links to its reviewer and, when approved, its resulting venue. There are five entities; condition history is not stored separately.
+A user has many favorites, suggestions, staff assignments and venues whose latest conditions they confirmed (`confirmedVenues`). A venue has many favorites and staff assignments, and one optional `confirmedBy` user. A reviewed suggestion links to its reviewer and, when approved, its resulting venue.
+
+`VenueConditionObservation` stores each new staff report in `venue_condition_observations` with an integer ID, venue ID, staff ID, confirmation timestamp, noise, crowding, availability and optional notes. The staff confirmation service writes it in the same transaction as the latest venue values. History is indexed by venue and confirmation time. Deleting staff clears the reporter reference while preserving the observation. Deleting a venue removes its observations.
 
 Foreign keys have supporting indexes, including composite unique indexes for favorites/assignments and an index on the venue's `confirmedById`. Email inputs are trimmed/lowercased, and a database check requires normalized email storage so the unique constraint cannot be bypassed with letter casing. Venues and suggestions both use address and city. Neither entity nor its DTOs accepts latitude/longitude, so inputs cannot silently lose coordinate data during persistence.
 

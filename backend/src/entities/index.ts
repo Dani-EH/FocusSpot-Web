@@ -3,8 +3,10 @@ import { Venue } from "./Venue.ts";
 import { Favorite } from "./Favorite.ts";
 import { VenueSuggestion } from "./VenueSuggestion.ts";
 import { StaffAssignment } from "./StaffAssignment.ts";
+import { VenueConditionObservation } from "./VenueConditionObservation.ts";
 
 export { User, Venue, Favorite, VenueSuggestion, StaffAssignment };
+export { VenueConditionObservation };
 export * from "./enums.ts";
 
 export const ENTITIES = [
@@ -13,4 +15,5 @@ export const ENTITIES = [
   Favorite,
   VenueSuggestion,
   StaffAssignment,
+  VenueConditionObservation,
 ];

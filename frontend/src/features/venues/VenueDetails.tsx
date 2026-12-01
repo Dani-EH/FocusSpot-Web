@@ -12,6 +12,7 @@ import { useConditionClock, useVenue } from './useVenues.ts'
 import type { Venue } from './types.ts'
 import { venueTypeLabels } from './types.ts'
 import FavoriteButton from '../favorites/FavoriteButton.tsx'
+import BusyTimes from './BusyTimes.tsx'
 
 const noVenues: Venue[] = []
 
@@ -35,6 +36,7 @@ export default function VenueDetails({ id, onClose }: { id: number | null; onClo
         <VenueConditions venue={venue} now={now} />
         {venue.conditions.notes ? <div className="staff-note"><strong>Last staff note</strong><p>{venue.conditions.notes}</p></div> : null}
         {venue.conditions.confirmedAt && Number.isFinite(Date.parse(venue.conditions.confirmedAt)) ? <p className="detail-help">Last condition update: <time dateTime={venue.conditions.confirmedAt}>{new Date(venue.conditions.confirmedAt).toLocaleString()}</time></p> : null}
+        <BusyTimes key={venue.id} venueId={venue.id} />
       </div> : null}
     </DialogContent>
     <DialogActions><Button onClick={onClose}>Close details</Button></DialogActions>

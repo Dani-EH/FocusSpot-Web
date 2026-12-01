@@ -10,12 +10,22 @@ import type { FindOptionsWhere, Repository } from "typeorm";
 import type { CreateVenueDto } from "../dtos/venues/create-venue.dto.ts";
 import type { UpdateVenueDto } from "../dtos/venues/update-venue.dto.ts";
 import type { ListVenuesDto } from "../dtos/venues/list-venues.dto.ts";
+import type { BusyTimesResponseDto } from "../dtos/venues/busy-times-response.dto.ts";
 import {
   VenueListResponseDto,
   VenueResponseDto,
 } from "../dtos/venues/venue-response.dto.ts";
 import { Venue } from "../entities/Venue.ts";
 import { VenueType } from "../entities/enums.ts";
+import {
+  BUSY_TIMES_DEMO_DATABASE,
+  BUSY_TIMES_LOOKBACK_DAYS,
+  BUSY_TIMES_MIN_REPORTS,
+  BUSY_TIMES_SIMULATED_NOTE,
+  BUSY_TIMES_SQL,
+  BUSY_TIMES_TIME_ZONE,
+} from "./busy-times.ts";
+import type { BusyTimeSlot } from "./busy-times.ts";
 
 @Injectable()
 export class VenuesService {
@@ -61,6 +71,36 @@ export class VenuesService {
     const venue = await this.venues.findOneBy({ id, isActive: true });
     if (!venue) throw new NotFoundException("Venue not found");
     return VenueResponseDto.fromEntity(venue);
+  }
+
+  async getBusyTimes(id: number): Promise<BusyTimesResponseDto> {
+    this.requireVenueId(id);
+    if (!(await this.venues.existsBy({ id, isActive: true }))) {
+      throw new NotFoundException("Venue not found");
+    }
+    const rows: BusyTimeSlot[] = await this.venues.query(BUSY_TIMES_SQL, [
+      id,
+      BUSY_TIMES_TIME_ZONE,
+      BUSY_TIMES_LOOKBACK_DAYS,
+      BUSY_TIMES_SIMULATED_NOTE,
+    ]);
+    return {
+      venueId: id,
+      timeZone: BUSY_TIMES_TIME_ZONE,
+      lookbackDays: BUSY_TIMES_LOOKBACK_DAYS,
+      minimumSamples: BUSY_TIMES_MIN_REPORTS,
+      isDemo:
+        rows[0]?.isDemo ??
+        this.venues.manager.connection.options.database ===
+          BUSY_TIMES_DEMO_DATABASE,
+      slots: rows.map(({ isDemo: _isDemo, ...row }) => ({
+        ...row,
+        crowdedPercent:
+          row.sampleCount >= BUSY_TIMES_MIN_REPORTS
+            ? Math.round((100 * row.crowdedCount) / row.sampleCount)
+            : null,
+      })),
+    };
   }
 
   // The controller requires ADMIN. Only explicitly permitted fields are copied.
