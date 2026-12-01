@@ -35,7 +35,7 @@ const environment = ConfigModule.forRoot({ isGlobal: true });
               return { req };
             },
             resolvers: { DateTime: GraphQLISODateTime },
-            graphiql: process.env.NODE_ENV !== "production",
+            graphiql: process.env.NODE_ENV !== "production" && { url: "/api/graphql" },
             includeStacktraceInErrorResponses: false,
             maxRecursiveSelections: 1000,
             formatError: ({ message, locations, path, extensions }) => {
